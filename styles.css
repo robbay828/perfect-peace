@@ -8,6 +8,8 @@
   --accent: #3f6e6a;
   --accent-text: #ffffff;
   --accent-soft: #b5d3cd;
+  --breath-start: #4f7f7a;
+  --breath-light: #b9d8d2;
   --danger: #a8443a;
   --serif: "Noto Serif", Georgia, "Times New Roman", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -27,6 +29,8 @@
     --accent: #8fbab3;
     --accent-text: #10201d;
     --accent-soft: #2f5450;
+    --breath-start: #4f7f7a;
+    --breath-light: #cfe6e2;
     --danger: #e08a80;
   }
 }
@@ -469,13 +473,16 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, var(--accent-soft), var(--accent));
+  /* A solid color (which can animate) under a soft highlight for depth. */
+  background-color: var(--breath-start);
+  background-image: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 70%);
   opacity: .9;
   transform: scale(.4);
-  transition-property: transform;
+  transition-property: transform, background-color;
   transition-timing-function: ease-in-out;
 }
-.circle.full { transform: scale(1); }
+/* Inhale: grows and lightens. Hold: stays. Exhale: shrinks and returns to the starting color. */
+.circle.full { transform: scale(1); background-color: var(--breath-light); }
 
 .phase {
   margin: 0 0 8px;
