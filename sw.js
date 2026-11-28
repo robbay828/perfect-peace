@@ -1,7 +1,8 @@
-// Offline support: serve the app from the cache, and refresh the cache in the
-// background so updates show up the next time the app is opened.
-// Bump CACHE when the list of files changes.
-const CACHE = 'perfect-peace-v1';
+// Offline support. Online, always ask GitHub for the newest files (skipping the
+// browser's 10-minute HTTP cache) so updates arrive right away; offline or on a
+// very slow connection, fall back to the saved copy.
+const CACHE = 'perfect-peace-v2';
+const NETWORK_TIMEOUT_MS = 4000;
 const FILES = [
   './',
   './index.html',
@@ -14,7 +15,9 @@ const FILES = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
+  event.waitUntil(
+    caches.open(CACHE).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+  );
   self.skipWaiting();
 });
 
@@ -32,14 +35,16 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(request, { ignoreSearch: true });
-      const fresh = fetch(request)
-        .then(response => {
-          if (response.ok) cache.put(request, response.clone());
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fresh;
+      const network = fetch(request, { cache: 'no-cache' }).then(response => {
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      });
+      const timeout = new Promise(resolve => setTimeout(resolve, NETWORK_TIMEOUT_MS));
+      try {
+        const response = await Promise.race([network, timeout]);
+        if (response) return response;
+      } catch (e) { /* offline */ }
+      return (await cache.match(request, { ignoreSearch: true })) || network;
     })
   );
 });

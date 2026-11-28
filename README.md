@@ -29,7 +29,7 @@ It's an installable web app (PWA): plain HTML, CSS and JavaScript, with no build
 | `index.html` | Page shell and bottom tabs |
 | `styles.css` | All styling, with light/dark themes following the phone setting |
 | `app.js` | All app logic (screens use `#/...` hash routes so Android Back works) |
-| `sw.js` | Offline caching. Bump `CACHE` when the list of files changes |
+| `sw.js` | Offline support: network-first (bypassing GitHub's 10-minute HTTP cache), falling back to the saved copy offline. Bump `CACHE` when the list of files changes |
 | `manifest.webmanifest`, `icons/` | Install metadata and icons |
 
 ## Running locally

@@ -552,12 +552,11 @@ const LENGTHS = [
 // [min, max] seconds for each part of the breath. A hold of 0 skips it.
 const PACE_LIMITS = { inhale: [2, 10], hold: [0, 10], exhale: [2, 12] };
 
-function renderPray(id) {
-  const p = db.prayers.find(x => x.id === id);
-  if (!p) return location.replace('#/prayers');
-  const s = db.settings;
+const secs = n => (n ? `${n} sec` : 'Off');
 
-  const secs = n => (n ? `${n} sec` : 'Off');
+// Pace, length and cue settings, shown on both the Pray screen and the Settings page.
+function breathSettingsHtml() {
+  const s = db.settings;
   const stepper = (key, label) => `
     <div class="setting"><span>${label}</span>
       <div class="stepper">
@@ -566,27 +565,21 @@ function renderPray(id) {
         <button type="button" data-key="${key}" data-d="1" aria-label="More">+</button>
       </div>
     </div>`;
+  return `
+    <div class="settings">
+      ${stepper('inhale', 'Breathe in')}
+      ${stepper('hold', 'Hold')}
+      ${stepper('exhale', 'Breathe out')}
+      <label class="setting"><span>Length</span>
+        <select id="length">${LENGTHS.map(l => `<option value="${l.id}" ${l.id === s.length ? 'selected' : ''}>${l.label}</option>`).join('')}</select>
+      </label>
+      <label class="setting"><span>Vibrate</span><input type="checkbox" class="switch" id="vibrate" ${s.vibrate ? 'checked' : ''}></label>
+      <label class="setting"><span>Soft chime</span><input type="checkbox" class="switch" id="chime" ${s.chime ? 'checked' : ''}></label>
+    </div>`;
+}
 
-  app.innerHTML = topbar('Breath prayer', iconBtn('close', 'Close', 'close')) + `
-    <section class="pray-setup">
-      <div class="preview">
-        <p class="label">Inhale</p><p class="breath-line">${esc(p.inhale)}</p>
-        <p class="label">Exhale</p><p class="breath-line">${esc(p.exhale)}</p>
-      </div>
-      <div class="settings">
-        ${stepper('inhale', 'Breathe in')}
-        ${stepper('hold', 'Hold')}
-        ${stepper('exhale', 'Breathe out')}
-        <label class="setting"><span>Length</span>
-          <select id="length">${LENGTHS.map(l => `<option value="${l.id}" ${l.id === s.length ? 'selected' : ''}>${l.label}</option>`).join('')}</select>
-        </label>
-        <label class="setting"><span>Vibrate</span><input type="checkbox" class="switch" id="vibrate" ${s.vibrate ? 'checked' : ''}></label>
-        <label class="setting"><span>Soft chime</span><input type="checkbox" class="switch" id="chime" ${s.chime ? 'checked' : ''}></label>
-      </div>
-      <button class="btn primary block" id="begin">Begin</button>
-    </section>`;
-
-  $('#close').onclick = () => goBack('#/prayers');
+function wireBreathSettings() {
+  const s = db.settings;
   app.querySelectorAll('[data-key]').forEach(b => {
     b.onclick = () => {
       const key = b.dataset.key;
@@ -599,6 +592,24 @@ function renderPray(id) {
   $('#length').onchange = e => { s.length = e.target.value; save(); };
   $('#vibrate').onchange = e => { s.vibrate = e.target.checked; save(); };
   $('#chime').onchange = e => { s.chime = e.target.checked; save(); };
+}
+
+function renderPray(id) {
+  const p = db.prayers.find(x => x.id === id);
+  if (!p) return location.replace('#/prayers');
+
+  app.innerHTML = topbar('Breath prayer', iconBtn('close', 'Close', 'close')) + `
+    <section class="pray-setup">
+      <div class="preview">
+        <p class="label">Inhale</p><p class="breath-line">${esc(p.inhale)}</p>
+        <p class="label">Exhale</p><p class="breath-line">${esc(p.exhale)}</p>
+      </div>
+      ${breathSettingsHtml()}
+      <button class="btn primary block" id="begin">Begin</button>
+    </section>`;
+
+  $('#close').onclick = () => goBack('#/prayers');
+  wireBreathSettings();
   $('#begin').onclick = () => startSession(p);
 }
 
@@ -788,6 +799,10 @@ function renderSettings() {
       <p class="muted" id="status" hidden></p>
     </section>
     <section class="panel">
+      <h2>Breath prayer</h2>
+      ${breathSettingsHtml()}
+    </section>
+    <section class="panel">
       <h2>Install</h2>
       <p class="muted">In Chrome, open the ⋮ menu and tap “Add to Home screen” or “Install app.” Perfect Peace then opens like any other app and works offline.</p>
     </section>
@@ -797,6 +812,7 @@ function renderSettings() {
     </section>`;
 
   $('#back').onclick = () => goBack('#/verses');
+  wireBreathSettings();
   $('#export').onclick = exportBackup;
   $('#import').onchange = e => {
     const file = e.target.files[0];
@@ -886,6 +902,15 @@ async function importBackup(file) {
 /* ---------- Start ---------- */
 
 if ('serviceWorker' in navigator) {
+  // When a new version of the app takes over, reload once so it shows right away.
+  // (Skipped on the very first install, when there was no earlier version.)
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline support unavailable', e));
 }
 
