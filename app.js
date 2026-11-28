@@ -8,7 +8,7 @@
 /* ---------- Storage ---------- */
 
 const STORE_KEY = 'perfect-peace';
-const DEFAULT_SETTINGS = { inhale: 4, exhale: 6, length: '3m', vibrate: true, chime: false, lastBackup: null };
+const DEFAULT_SETTINGS = { inhale: 4, hold: 4, exhale: 4, length: '3m', vibrate: true, chime: false, lastBackup: null };
 const ISAIAH = {
   reference: 'Isaiah 26:3',
   text: 'Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee. (KJV)',
@@ -27,11 +27,15 @@ function load() {
 }
 
 function normalize(d) {
+  const saved = { ...(d.settings || {}) };
+  // Settings saved before the hold step existed: if the pace was never changed
+  // from the old 4s in / 6s out default, move it to the new 4 / 4 / 4 default.
+  if (saved.hold === undefined && saved.inhale === 4 && saved.exhale === 6) delete saved.exhale;
   return {
     version: 1,
     verses: Array.isArray(d.verses) ? d.verses : [],
     prayers: Array.isArray(d.prayers) ? d.prayers : [],
-    settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
+    settings: { ...DEFAULT_SETTINGS, ...saved },
   };
 }
 
@@ -545,16 +549,20 @@ const LENGTHS = [
   { id: '20b', label: '20 breaths', breaths: 20 },
 ];
 
+// [min, max] seconds for each part of the breath. A hold of 0 skips it.
+const PACE_LIMITS = { inhale: [2, 10], hold: [0, 10], exhale: [2, 12] };
+
 function renderPray(id) {
   const p = db.prayers.find(x => x.id === id);
   if (!p) return location.replace('#/prayers');
   const s = db.settings;
 
+  const secs = n => (n ? `${n} sec` : 'Off');
   const stepper = (key, label) => `
     <div class="setting"><span>${label}</span>
       <div class="stepper">
         <button type="button" data-key="${key}" data-d="-1" aria-label="Less">−</button>
-        <output id="${key}-val">${s[key]} sec</output>
+        <output id="${key}-val">${secs(s[key])}</output>
         <button type="button" data-key="${key}" data-d="1" aria-label="More">+</button>
       </div>
     </div>`;
@@ -567,6 +575,7 @@ function renderPray(id) {
       </div>
       <div class="settings">
         ${stepper('inhale', 'Breathe in')}
+        ${stepper('hold', 'Hold')}
         ${stepper('exhale', 'Breathe out')}
         <label class="setting"><span>Length</span>
           <select id="length">${LENGTHS.map(l => `<option value="${l.id}" ${l.id === s.length ? 'selected' : ''}>${l.label}</option>`).join('')}</select>
@@ -581,9 +590,9 @@ function renderPray(id) {
   app.querySelectorAll('[data-key]').forEach(b => {
     b.onclick = () => {
       const key = b.dataset.key;
-      const max = key === 'inhale' ? 10 : 12;
-      s[key] = Math.max(2, Math.min(max, s[key] + Number(b.dataset.d)));
-      $(`#${key}-val`).textContent = `${s[key]} sec`;
+      const [min, max] = PACE_LIMITS[key];
+      s[key] = Math.max(min, Math.min(max, s[key] + Number(b.dataset.d)));
+      $(`#${key}-val`).textContent = secs(s[key]);
       save();
     };
   });
@@ -637,7 +646,7 @@ function startSession(p) {
     osc.stop(t + 1.7);
   }
 
-  // One pulse for inhale, two for exhale, so you can pray with eyes closed.
+  // One pulse for inhale, a short tap for hold, two for exhale, so you can pray with eyes closed.
   const buzz = pattern => { if (s.vibrate && navigator.vibrate) navigator.vibrate(pattern); };
 
   function showRemaining() {
@@ -659,7 +668,15 @@ function startSession(p) {
     buzz(80);
     chime(392);
     showRemaining();
-    timer = setTimeout(exhale, s.inhale * 1000);
+    timer = setTimeout(s.hold ? hold : exhale, s.inhale * 1000);
+  }
+
+  // The circle stays full and the inhale words stay on screen while holding.
+  function hold() {
+    phase.textContent = 'Hold';
+    buzz(30);
+    chime(349);
+    timer = setTimeout(exhale, s.hold * 1000);
   }
 
   function exhale() {
