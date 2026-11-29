@@ -104,7 +104,7 @@ const ICON = {
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
-  gear: '<svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
@@ -160,7 +160,7 @@ function route() {
     return renderCentering();
   }
   if (section === 'prayers') {
-    if (action === 'list') return renderList('prayers');
+    if (action === 'list') return location.replace('#/prayers'); // the old separate list; search is on the main list now
     if (action === 'new') return renderPrayerForm(null);
     if (action === 'edit') return renderPrayerForm(id);
     if (action === 'pray') return renderPray(id);
@@ -443,13 +443,14 @@ function renderMemorize(id) {
 
 /* ---------- Breath prayers ---------- */
 
+// A search box appears once there are this many prayers.
+const SEARCH_FROM = 6;
+
 // Saved prayers in a list. Tapping one starts the practice; the pencil edits it.
 function renderPrayerList() {
   const cats = categories();
   if (ui.prayerCategory && !cats.includes(ui.prayerCategory)) ui.prayerCategory = '';
-  const prayers = db.prayers.filter(p => !ui.prayerCategory || p.category === ui.prayerCategory).sort(byNewest);
   const right =
-    iconLink('list', 'All breath prayers', '#/prayers/list') +
     iconLink('plus', 'Add a breath prayer', '#/prayers/new') +
     iconLink('gear', 'Settings and backup', '#/settings');
 
@@ -468,8 +469,26 @@ function renderPrayerList() {
         `<button class="chip${c === ui.prayerCategory ? ' on' : ''}" data-cat="${esc(c)}">${esc(c || 'All')}</button>`).join('')}</div>`
     : '';
 
-  app.innerHTML = topbar('Breath Prayers', '', right) + chips + `
-    <ul class="pray-list">${prayers.map(p => `
+  const len = LENGTHS.find(l => l.id === db.settings.length) || LENGTHS[1];
+  const search = db.prayers.length >= SEARCH_FROM;
+  if (!search) ui.query.prayers = '';
+
+  app.innerHTML = topbar('Breath Prayers', '', right) + `
+    <a class="pace" href="#/settings" aria-label="Pace ${paceText()}, ${len.label}. Change in Settings.">
+      <span>${paceText()} · ${len.label}</span><strong>Change</strong>
+    </a>
+    ${search ? `<div class="search"><input type="search" id="q" placeholder="Search breath prayers" value="${esc(ui.query.prayers)}"></div>` : ''}
+    ${chips}
+    <ul class="pray-list" id="items"></ul>`;
+
+  // Only the list redraws while typing, so the search box keeps the keyboard.
+  const draw = () => {
+    const q = ui.query.prayers.trim().toLowerCase();
+    const prayers = db.prayers
+      .filter(p => !ui.prayerCategory || p.category === ui.prayerCategory)
+      .filter(p => `${p.inhale} ${p.exhale} ${p.reference || ''} ${p.category || ''}`.toLowerCase().includes(q))
+      .sort(byNewest);
+    $('#items').innerHTML = prayers.length ? prayers.map(p => `
       <li>
         <button type="button" class="pray-item" data-pray="${p.id}">
           <span class="pray-inhale">${esc(p.inhale)}</span>
@@ -480,21 +499,25 @@ function renderPrayerList() {
           </span>` : ''}
         </button>
         ${iconLink('edit', 'Edit breath prayer', `#/prayers/edit/${p.id}`)}
-      </li>`).join('')}
-    </ul>`;
+      </li>`).join('') : '<li class="none">No matches.</li>';
+
+    app.querySelectorAll('[data-pray]').forEach(b => {
+      b.onclick = () => {
+        ui.prayReady = b.dataset.pray;
+        location.hash = `#/prayers/pray/${b.dataset.pray}`;
+      };
+    });
+  };
 
   app.querySelectorAll('[data-cat]').forEach(b => {
     b.onclick = () => {
       ui.prayerCategory = b.dataset.cat;
-      renderPrayerList();
+      app.querySelectorAll('[data-cat]').forEach(c => c.classList.toggle('on', c === b));
+      draw();
     };
   });
-  app.querySelectorAll('[data-pray]').forEach(b => {
-    b.onclick = () => {
-      ui.prayReady = b.dataset.pray;
-      location.hash = `#/prayers/pray/${b.dataset.pray}`;
-    };
-  });
+  if (search) $('#q').oninput = e => { ui.query.prayers = e.target.value; draw(); };
+  draw();
 }
 
 function renderPrayerForm(id) {
@@ -581,9 +604,9 @@ function stepper(key, label) {
   return `
     <div class="setting"><span>${label}</span>
       <div class="stepper">
-        <button type="button" data-key="${key}" data-d="-1" aria-label="Less">−</button>
-        <output id="${key}-val">${showSetting(key)}</output>
-        <button type="button" data-key="${key}" data-d="1" aria-label="More">+</button>
+        <button type="button" data-key="${key}" data-d="-1" aria-label="${label}: less">−</button>
+        <output id="${key}-val" aria-live="polite">${showSetting(key)}</output>
+        <button type="button" data-key="${key}" data-d="1" aria-label="${label}: more">+</button>
       </div>
     </div>`;
 }
@@ -599,6 +622,13 @@ function wireSteppers() {
       save();
     };
   });
+}
+
+// "4s in · 4s hold · 4s out · 4s hold"
+function paceText() {
+  const s = db.settings;
+  const hold = s.hold ? `${s.hold}s hold` : '';
+  return [`${s.inhale}s in`, hold, `${s.exhale}s out`, hold].filter(Boolean).join(' · ');
 }
 
 // Pace, length and cue settings, shown on the Settings page.
@@ -760,9 +790,9 @@ function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
 const sessionHtml = (extra = '') => `
   ${iconBtn('close', 'Stop', 'stop').replace('icon-btn', 'icon-btn session-close')}
   <p class="remaining" id="remaining"></p>
-  <div class="breath-stage"><span class="ring"></span><div class="circle" id="circle"></div></div>
-  <p class="phase" id="phase"></p>
-  <p class="breath-words" id="words"></p>
+  <div class="breath-stage" aria-hidden="true"><span class="ring"></span><div class="circle" id="circle"></div></div>
+  <p class="phase" id="phase" aria-live="polite"></p>
+  <p class="breath-words" id="words" aria-live="polite"></p>
   ${extra}`;
 
 function startSession(p) {
@@ -824,8 +854,7 @@ function renderCentering() {
   const breath = db.prayers.some(p => p.id === s.cpOpening);
   if (!breath && s.cpOpening !== 'none') s.cpOpening = 'lords';
   if (!db.words.includes(s.cpWord)) s.cpWord = db.words[0] || '';
-  const hold = s.hold ? `${s.hold}s hold` : '';
-  const pace = [`${s.inhale}s in`, hold, `${s.exhale}s out`, hold].filter(Boolean).join(' · ');
+  const pace = paceText();
   const prayers = [...db.prayers].sort(byNewest);
 
   app.innerHTML = topbar('Centering Prayer', '', iconLink('gear', 'Settings and backup', '#/settings')) + `
@@ -846,10 +875,13 @@ function renderCentering() {
         <h2>Sacred word</h2>
         <p class="muted">The symbol of your intention to consent to God’s presence and action within.</p>
         <div class="chips wrap">
-          ${db.words.map(w => `<button type="button" class="chip${w === s.cpWord ? ' on' : ''}" data-word="${esc(w)}">${esc(w)}</button>`).join('')}
+          ${db.words.map(w => `
+            <span class="chip word-chip${w === s.cpWord ? ' on' : ''}">
+              <button type="button" class="pick" data-word="${esc(w)}" aria-pressed="${w === s.cpWord}">${esc(w)}</button>
+              <button type="button" class="remove" data-remove="${esc(w)}" aria-label="Remove ${esc(w)}">×</button>
+            </span>`).join('')}
           <button type="button" class="chip add" id="add-word">+ Add</button>
         </div>
-        <p class="muted">Long-press a word to remove it.</p>
       </div>
       <div class="settings">
         ${stepper('cpMinutes', 'Silent prayer')}
@@ -863,24 +895,17 @@ function renderCentering() {
   $('#bells').onchange = e => { s.cpBells = e.target.checked; save(); };
 
   app.querySelectorAll('[data-word]').forEach(b => {
-    const w = b.dataset.word;
-    let timer = null, pressed = false;
-    // Long-press removes. Android reports it as a context menu; the timer covers other devices.
-    const longPress = () => {
-      clearTimeout(timer);
-      if (pressed) return;
-      pressed = true;
-      if (!confirm(`Remove “${w}” from your sacred words?`)) return;
-      db.words = db.words.filter(x => x !== w);
+    b.onclick = () => {
+      s.cpWord = b.dataset.word;
       save();
       renderCentering();
     };
-    b.onpointerdown = () => { pressed = false; timer = setTimeout(longPress, 600); };
-    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(timer);
-    b.oncontextmenu = e => { e.preventDefault(); longPress(); };
+  });
+  app.querySelectorAll('[data-remove]').forEach(b => {
     b.onclick = () => {
-      if (pressed) return;
-      s.cpWord = w;
+      const w = b.dataset.remove;
+      if (!confirm(`Remove “${w}” from your sacred words?`)) return;
+      db.words = db.words.filter(x => x !== w);
       save();
       renderCentering();
     };
@@ -914,7 +939,9 @@ function startCentering() {
 
   app.innerHTML = `
     <section class="session cp quiet" id="session">
-      ${sessionHtml('<div class="cp-overlay"><p class="label cp-label" id="cp-label">Get comfortable…</p><p class="cp-text" id="cp-text"></p></div>')}
+      ${sessionHtml(`
+        <p class="stop-hint hidden" id="stop-hint" aria-live="polite"></p>
+        <div class="cp-overlay" aria-live="polite"><p class="label cp-label" id="cp-label">Get comfortable…</p><p class="cp-text" id="cp-text"></p></div>`)}
     </section>`;
 
   const session = $('#session'), label = $('#cp-label'), text = $('#cp-text');
@@ -924,7 +951,22 @@ function startCentering() {
   let onTap = null;
 
   session.onclick = e => { if (onTap && !e.target.closest('#stop')) onTap(); };
-  $('#stop').onclick = () => { kit.stop(); goBack('#/centering'); };
+
+  // Ending takes two taps on ×, so a stray touch during the silence doesn't end the prayer.
+  const stopHint = $('#stop-hint');
+  let stopArmed = null;
+  $('#stop').onclick = () => {
+    if (stopArmed) {
+      kit.stop();
+      return goBack('#/centering');
+    }
+    stopHint.textContent = 'Tap × again to end';
+    stopHint.classList.remove('hidden');
+    stopArmed = kit.later(() => {
+      stopArmed = null;
+      stopHint.classList.add('hidden');
+    }, 3000);
+  };
 
   // Each phrase stays about 5 seconds, longer ones a little more. A tap moves on sooner.
   function lordsPrayer(i) {
@@ -1042,18 +1084,6 @@ const LISTS = {
     text: v => `${v.reference} ${v.text}`,
     row: v => `<strong>${esc(v.reference)}</strong><span class="snippet">${esc(v.text)}</span>`,
   },
-  prayers: {
-    title: 'All breath prayers',
-    addLabel: 'Add a breath prayer',
-    search: 'Search breath prayers',
-    empty: 'No breath prayers yet.',
-    items: () => db.prayers,
-    text: p => `${p.inhale} ${p.exhale} ${p.reference || ''} ${p.category || ''}`,
-    row: p => `<strong>${esc(p.inhale)}</strong><span class="snippet">${esc(p.exhale)}</span>` +
-      (p.reference || p.category
-        ? `<span class="muted">${esc(p.reference || '')}</span> ${p.category ? `<span class="tag">${esc(p.category)}</span>` : ''}`
-        : ''),
-  },
 };
 
 function renderList(kind) {
@@ -1126,7 +1156,7 @@ async function exportBackup() {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: 'Perfect Peace backup' });
-      return markBackedUp();
+      return markBackedUp('Backup saved.');
     } catch (e) {
       if (e.name === 'AbortError') return;
     }
@@ -1139,15 +1169,15 @@ async function exportBackup() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  markBackedUp();
+  markBackedUp('Backup saved to your Downloads folder.');
 }
 
-function markBackedUp() {
+function markBackedUp(message) {
   db.settings.lastBackup = Date.now();
   save();
   renderSettings();
   const status = $('#status');
-  status.textContent = 'Backup saved to your Downloads folder.';
+  status.textContent = message;
   status.hidden = false;
 }
 
