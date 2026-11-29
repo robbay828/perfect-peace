@@ -19,18 +19,12 @@ const ISAIAH = {
   text: 'Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee. (KJV)',
 };
 const LORDS_PRAYER = [
-  'Our Father, who art in heaven,',
-  'hallowed be thy name,',
-  'thy kingdom come,',
-  'thy will be done,',
-  'on earth as it is in heaven.',
+  'Our Father, who art in heaven, hallowed be thy name.',
+  'Thy kingdom come, thy will be done, on earth as it is in heaven.',
   'Give us this day our daily bread;',
-  'and forgive us our debts,',
-  'as we forgive our debtors;',
-  'and lead us not into temptation,',
-  'but deliver us from evil.',
-  'For thine is the kingdom,',
-  'and the power, and the glory, forever.',
+  'and forgive us our debts, as we forgive our debtors;',
+  'and lead us not into temptation, but deliver us from evil.',
+  'For thine is the kingdom and the power and the glory, forever.',
   'Amen.',
 ];
 const SACRED_WORDS = ['God', 'Jesus', 'Abba', 'Love', 'Peace', 'Mercy', 'Trust', 'Yes'];
