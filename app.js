@@ -11,7 +11,7 @@
 const STORE_KEY = 'perfect-peace';
 const DEFAULT_SETTINGS = {
   inhale: 4, hold: 4, exhale: 4, length: '3m', vibrate: true, chime: false, lastBackup: null,
-  // Centering prayer: opening ('lords' or a breath prayer id), breaths, minutes of silence, sacred word, bells.
+  // Centering prayer: opening ('none', 'lords' or a breath prayer id), breaths, minutes of silence, sacred word, bells.
   cpOpening: 'lords', cpBreaths: 5, cpMinutes: 20, cpWord: 'God', cpBells: true,
 };
 const ISAIAH = {
@@ -831,9 +831,9 @@ const clock = secsLeft => `${Math.floor(secsLeft / 60)}:${String(secsLeft % 60).
 
 function renderCentering() {
   const s = db.settings;
-  if (s.cpOpening !== 'lords' && !db.prayers.some(p => p.id === s.cpOpening)) s.cpOpening = 'lords';
+  const breath = db.prayers.some(p => p.id === s.cpOpening);
+  if (!breath && s.cpOpening !== 'none') s.cpOpening = 'lords';
   if (!db.words.includes(s.cpWord)) s.cpWord = db.words[0] || '';
-  const breath = s.cpOpening !== 'lords';
   const hold = s.hold ? `${s.hold}s hold` : '';
   const pace = [`${s.inhale}s in`, hold, `${s.exhale}s out`, hold].filter(Boolean).join(' · ');
   const prayers = [...db.prayers].sort(byNewest);
@@ -843,7 +843,8 @@ function renderCentering() {
       <div class="settings">
         <label class="setting"><span>Opening prayer</span>
           <select id="opening">
-            <option value="lords">The Lord’s Prayer</option>
+            <option value="none" ${s.cpOpening === 'none' ? 'selected' : ''}>None</option>
+            <option value="lords" ${s.cpOpening === 'lords' ? 'selected' : ''}>The Lord’s Prayer</option>
             ${prayers.length ? `<optgroup label="Breath prayers">${prayers.map(p =>
               `<option value="${p.id}" ${p.id === s.cpOpening ? 'selected' : ''}>${esc(p.inhale)} / ${esc(p.exhale)}</option>`).join('')}</optgroup>` : ''}
           </select>
@@ -917,7 +918,7 @@ function startCentering() {
   ui.centeringReady = false;
 
   const s = db.settings;
-  const opening = db.prayers.find(p => p.id === s.cpOpening); // none means the Lord's Prayer
+  const opening = db.prayers.find(p => p.id === s.cpOpening); // a breath prayer, if one was chosen
   const word = s.cpWord;
   const FADE = 900; // matches the .cp-text fade in styles.css
 
@@ -1028,6 +1029,8 @@ function startCentering() {
     if (opening) {
       label.textContent = '';
       breathOpening();
+    } else if (s.cpOpening === 'none') {
+      sacredWord();
     } else {
       label.textContent = 'The Lord’s Prayer';
       lordsPrayer(0);
