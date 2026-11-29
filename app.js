@@ -59,7 +59,7 @@ function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(db));
   } catch (e) {
-    alert('Could not save. Your phone may be out of storage.');
+    tell('Could not save', 'Your phone may be out of storage.');
   }
   // Ask the browser not to clear our data when space runs low.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
@@ -117,6 +117,52 @@ const iconLink = (icon, label, href) => `<a class="icon-btn" href="${href}" aria
 function topbar(title, left = '', right = '') {
   return `<header class="topbar">${left}<h1>${esc(title)}</h1><div class="actions">${right}</div></header>`;
 }
+
+/* ---------- Dialogs ---------- */
+// In-app replacements for the browser's confirm/alert/prompt, which show the
+// site's web address and look out of place. Each returns a Promise.
+
+function dialog({ title, message = '', input = null, ok = 'OK', cancel = 'Cancel', danger = false }) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'dialog';
+    d.innerHTML = `
+      <form method="dialog">
+        ${title ? `<h2>${esc(title)}</h2>` : ''}
+        ${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}
+        ${input ? `<input name="value" autocomplete="off" maxlength="${input.max || 200}" placeholder="${esc(input.placeholder || '')}">` : ''}
+        <div class="row">
+          ${cancel ? `<button class="btn" value="cancel" formnovalidate>${esc(cancel)}</button>` : ''}
+          <button class="btn ${danger ? 'danger-fill' : 'primary'}" value="ok">${esc(ok)}</button>
+        </div>
+      </form>`;
+    document.body.append(d);
+    const field = $('input', d);
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      if (d.open) d.close();
+      d.remove();
+      resolve(value);
+    };
+    // Back button or Esc closes it as Cancel.
+    d.addEventListener('cancel', e => { e.preventDefault(); finish(input ? null : false); });
+    d.addEventListener('close', () => {
+      if (d.returnValue !== 'ok') return finish(input ? null : false);
+      finish(input ? field.value.trim() : true);
+    });
+    // Tapping outside the box cancels too.
+    d.addEventListener('click', e => { if (e.target === d && cancel) finish(input ? null : false); });
+    onLeave(() => finish(input ? null : false));
+    d.showModal();
+    if (field) field.focus();
+  });
+}
+
+const askConfirm = (title, message, ok = 'OK', danger = false) => dialog({ title, message, ok, danger });
+const tell = (title, message) => dialog({ title, message, cancel: '' });
+const askText = (title, placeholder, max) => dialog({ title, input: { placeholder, max }, ok: 'Add' });
 
 /* ---------- Routing ---------- */
 // Screens live in the URL hash (#/verses, #/prayers/pray/<id>, ...) so the
@@ -288,7 +334,8 @@ function renderVerseForm(id) {
       ${v ? '<button class="btn danger block" type="button" id="del">Delete verse</button>' : ''}
     </form>`;
 
-  $('#cancel').onclick = () => goBack('#/verses');
+  const guard = guardForm($('#form'), '#/verses');
+  $('#cancel').onclick = () => guard.cancel();
   $('#form').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -301,13 +348,71 @@ function renderVerseForm(id) {
     } else {
       addVerse(reference, text);
     }
-    goBack('#/verses');
+    guard.leave();
   };
-  if (v) $('#del').onclick = () => {
-    if (!confirm(`Delete ${v.reference}?`)) return;
+  if (v) $('#del').onclick = async () => {
+    if (!(await askConfirm(`Delete ${v.reference}?`, 'This verse will be removed from this phone.', 'Delete', true))) return;
     db.verses = db.verses.filter(x => x !== v);
     save();
-    goBack('#/verses');
+    guard.leave();
+  };
+}
+
+// Keeps a form from losing typed changes by accident. Once something changes,
+// an extra history entry is added, so the phone's Back button lands here first
+// and can ask "Discard changes?" instead of leaving.
+function guardForm(form, fallback) {
+  let dirty = false, armed = false, returning = false;
+
+  const markDirty = () => {
+    if (dirty) return;
+    dirty = true;
+    history.pushState({ guard: true }, '');
+    armed = true;
+  };
+  form.addEventListener('input', markDirty);
+
+  const askDiscard = () => askConfirm('Discard changes?', 'Your changes have not been saved.', 'Discard', true);
+
+  const onPop = async () => {
+    if (returning) { // our own step forward after "Keep editing"
+      returning = false;
+      armed = true;
+      return;
+    }
+    if (!armed) return;
+    armed = false; // Back stepped off the extra entry; we are still on the form
+    if (await askDiscard()) leave();
+    else {
+      // Step forward onto the extra entry again (adding a new one could be
+      // skipped by Chrome's back button).
+      returning = true;
+      history.forward();
+    }
+  };
+  window.addEventListener('popstate', onPop);
+  onLeave(() => window.removeEventListener('popstate', onPop));
+
+  // Leave the form, stepping back over the extra entry if there is one.
+  function leave() {
+    window.removeEventListener('popstate', onPop);
+    if (!armed) return goBack(fallback);
+    armed = false;
+    if (ui.navCount > 0) history.go(-2);
+    else {
+      // Opened directly (no earlier screen): drop the extra entry, then go home.
+      window.addEventListener('popstate', () => location.replace(fallback), { once: true });
+      history.back();
+    }
+  }
+
+  return {
+    markDirty,
+    leave,
+    // For × / Cancel: ask first only when there are changes.
+    async cancel() {
+      if (!dirty || await askDiscard()) leave();
+    },
   };
 }
 
@@ -551,12 +656,14 @@ function renderPrayerForm(id) {
     b.onclick = () => {
       catInput.value = catInput.value.trim() === b.dataset.cat ? '' : b.dataset.cat;
       markChips();
+      guard.markDirty();
     };
   });
   catInput.oninput = markChips;
   markChips();
 
-  $('#cancel').onclick = () => goBack('#/prayers');
+  const guard = guardForm($('#form'), '#/prayers');
+  $('#cancel').onclick = () => guard.cancel();
   $('#form').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -572,13 +679,13 @@ function renderPrayerForm(id) {
     if (p) Object.assign(p, { inhale, exhale, reference, category, updatedAt: now });
     else db.prayers.push({ id: uid(), inhale, exhale, reference, category, createdAt: now, updatedAt: now });
     save();
-    goBack('#/prayers');
+    guard.leave();
   };
-  if (p) $('#del').onclick = () => {
-    if (!confirm('Delete this breath prayer?')) return;
+  if (p) $('#del').onclick = async () => {
+    if (!(await askConfirm('Delete this breath prayer?', 'It will be removed from this phone.', 'Delete', true))) return;
     db.prayers = db.prayers.filter(x => x !== p);
     save();
-    goBack('#/prayers');
+    guard.leave();
   };
 }
 
@@ -902,17 +1009,17 @@ function renderCentering() {
     };
   });
   app.querySelectorAll('[data-remove]').forEach(b => {
-    b.onclick = () => {
+    b.onclick = async () => {
       const w = b.dataset.remove;
-      if (!confirm(`Remove “${w}” from your sacred words?`)) return;
+      if (!(await askConfirm(`Remove “${w}”?`, 'It will no longer be one of your sacred words.', 'Remove', true))) return;
       db.words = db.words.filter(x => x !== w);
       save();
       renderCentering();
     };
   });
 
-  $('#add-word').onclick = () => {
-    const w = (prompt('Add a sacred word') || '').trim().slice(0, 40);
+  $('#add-word').onclick = async () => {
+    const w = ((await askText('Add a sacred word', 'e.g. Shalom', 40)) || '').slice(0, 40);
     if (!w) return;
     const existing = db.words.find(x => x.toLowerCase() === w.toLowerCase());
     if (!existing) db.words.push(w);
@@ -1187,7 +1294,7 @@ async function importBackup(file) {
     data = JSON.parse(await file.text());
     if (!Array.isArray(data.verses) || !Array.isArray(data.prayers)) throw new Error('not a backup');
   } catch (e) {
-    return alert("That file doesn't look like a Perfect Peace backup.");
+    return tell('Not a backup file', "That file doesn't look like a Perfect Peace backup.");
   }
 
   const str = x => (typeof x === 'string' ? x : '');
@@ -1202,7 +1309,11 @@ async function importBackup(file) {
       createdAt: time(p.createdAt), updatedAt: time(p.updatedAt),
     }));
 
-  if (!confirm(`Restore ${verses.length} verses and ${prayers.length} breath prayers?\n\nEntries already on this phone are kept. Any that are also in the backup are replaced by the backup copy.`)) return;
+  const ok = await askConfirm(
+    `Restore ${verses.length} verses and ${prayers.length} breath prayers?`,
+    'Entries already on this phone are kept. Any that are also in the backup are replaced by the backup copy.',
+    'Restore');
+  if (!ok) return;
 
   const merge = (current, incoming) => {
     const byId = new Map(current.map(x => [x.id, x]));

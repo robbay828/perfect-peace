@@ -100,8 +100,8 @@ svg {
 .actions { display: flex; }
 
 .icon-btn {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
   border: 0;
@@ -161,6 +161,7 @@ svg {
 }
 .btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .btn.danger { background: transparent; color: var(--danger); }
+.btn.danger-fill { background: var(--danger); color: var(--accent-text); border-color: transparent; }
 .btn.block { width: 100%; }
 .btn:disabled { opacity: .45; }
 .btn:active:not(:disabled) { transform: scale(.98); }
@@ -202,7 +203,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .chips.wrap { flex-wrap: wrap; padding: 0; }
 .chip {
   flex-shrink: 0;
-  padding: 8px 14px;
+  padding: 10px 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
@@ -226,10 +227,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   font: inherit;
   cursor: pointer;
 }
-.word-chip .pick { padding: 8px 4px 8px 14px; }
+.word-chip .pick { padding: 10px 4px 10px 16px; }
 .word-chip .remove {
-  min-width: 36px;
-  padding: 0 10px 0 6px;
+  min-width: 40px;
+  padding: 0 12px 0 6px;
   border-radius: 0 999px 999px 0;
   font-size: 1.1rem;
   line-height: 1;
@@ -242,7 +243,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: .8rem;
+  font-size: .85rem;
   font-weight: 600;
 }
 
@@ -320,7 +321,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .label {
   margin: 0 0 2px;
   color: var(--muted);
-  font-size: .8rem;
+  font-size: .85rem;
   font-weight: 600;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -417,13 +418,15 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .steps { display: flex; gap: 6px; padding: 0 16px 8px; flex-shrink: 0; }
 .step {
   flex: 1;
+  min-height: 40px;
   padding: 8px 4px;
   border: 0;
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
   font: inherit;
-  font-size: .78rem;
+  font-size: .88rem;
+  line-height: 1.2; /* "First letters" may wrap to two lines on narrow phones */
   font-weight: 600;
   cursor: pointer;
 }
@@ -465,8 +468,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface-2);
@@ -652,6 +655,23 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .amen-word { margin: 0 0 20px; color: var(--accent); font-family: var(--serif); font-size: 3rem; }
 .amen .breath-line { margin-bottom: 8px; }
 .amen .row { width: 100%; max-width: 420px; margin-top: 28px; }
+
+/* ---------- Dialogs ---------- */
+
+.dialog {
+  width: min(calc(100vw - 40px), 400px);
+  padding: 22px 20px 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+.dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dialog form { display: flex; flex-direction: column; gap: 14px; }
+.dialog h2 { margin: 0; font-size: 1.15rem; }
+.dialog p { margin: 0; color: var(--muted); }
+.dialog .row { margin-top: 6px; }
 
 /* ---------- Settings ---------- */
 
