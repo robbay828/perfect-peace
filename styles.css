@@ -208,7 +208,11 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   font: inherit;
   font-size: .9rem;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
+.chip.add { border-style: dashed; color: var(--accent); font-weight: 600; }
 .chip.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 
 .tag {
@@ -389,7 +393,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   font-weight: 500;
 }
 .setting:last-child { border-bottom: 0; }
-.setting select { width: auto; padding: 8px 10px; }
+.setting select { width: auto; max-width: 62%; padding: 8px 10px; text-overflow: ellipsis; }
 
 .stepper { display: flex; align-items: center; gap: 6px; }
 .stepper button {
@@ -493,6 +497,77 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   text-transform: uppercase;
 }
 .breath-words { max-width: 22ch; min-height: 2.7em; margin: 0; font-family: var(--serif); font-size: 1.8rem; line-height: 1.35; }
+
+/* ---------- Centering prayer ---------- */
+
+.word-box { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.word-box h2 { margin: 0; font-size: 1rem; }
+.word-box p { margin: 0; }
+.note { margin: -8px 4px 0; }
+
+/* Modes: quiet (words only), breathing (breath prayer opening), silence, ending. */
+.cp { overflow: hidden; }
+.cp .breath-stage, .cp .phase, .cp .breath-words, .cp .remaining { transition: opacity 1.5s ease; }
+.cp.quiet .breath-stage, .cp.quiet .phase, .cp.quiet .breath-words, .cp.ending .breath-stage { opacity: 0; }
+.cp.ending .breath-stage { transition-duration: 4s; }
+.cp .remaining { opacity: 0; }
+.cp.breathing .remaining, .cp .remaining.shown { opacity: 1; }
+.cp .breath-stage::before { transition: opacity 2s; }
+.cp.silence .breath-stage::before, .cp.ending .breath-stage::before { opacity: 0; }
+.cp .breath-words { color: var(--muted); }
+.cp.breathing .breath-words { color: var(--text); }
+.cp .breath-words.hidden { opacity: 0; }
+
+.cp-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+.cp-text {
+  max-width: 20ch;
+  min-height: 2.8em;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.8rem;
+  line-height: 1.4;
+  transition: opacity .9s ease;
+}
+.cp-text.word { color: var(--accent); font-size: 2.6rem; }
+.cp-text.hidden { opacity: 0; }
+
+/* Silence: a slow glow and a faint ring drifting outward, not tied to the breath. */
+.circle.glow {
+  transform: scale(.6);
+  animation: glow 12s ease-in-out infinite;
+}
+@keyframes glow {
+  0%, 100% {
+    background-color: var(--breath-start);
+    box-shadow: 0 0 24px 6px color-mix(in srgb, var(--breath-light) 30%, transparent);
+  }
+  50% {
+    background-color: color-mix(in srgb, var(--breath-start) 60%, var(--breath-light));
+    box-shadow: 0 0 60px 22px color-mix(in srgb, var(--breath-light) 55%, transparent);
+  }
+}
+.ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.cp.silence .ring, .cp.ending .ring { animation: ripple 12s ease-out infinite; }
+@keyframes ripple {
+  from { transform: scale(.6); opacity: .5; }
+  to { transform: scale(1.3); opacity: 0; }
+}
 
 .amen-word { margin: 0 0 20px; color: var(--accent); font-family: var(--serif); font-size: 3rem; }
 .amen .breath-line { margin-bottom: 8px; }

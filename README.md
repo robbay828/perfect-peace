@@ -2,7 +2,7 @@
 
 > "Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee." (Isaiah 26:3)
 
-A personal Android app for memorizing Bible verses and praying breath prayers.
+A personal Android app for memorizing Bible verses, praying breath prayers, and centering prayer.
 It's an installable web app (PWA): plain HTML, CSS and JavaScript, with no build step.
 
 ## Features
@@ -19,8 +19,12 @@ It's an installable web app (PWA): plain HTML, CSS and JavaScript, with no build
 - Guided breathing: a circle grows on the inhale, stays full during the hold, and shrinks on the exhale. Pace (default 4s in / 4s hold / 4s out; a hold of 0 turns it off) and length are adjustable. The phone vibrates (one pulse in, a short tap to hold, two out), an optional chime plays, the screen stays awake, and an Amen screen shows at the end.
 - No history is recorded.
 
+**Centering prayer**
+- Setup: an opening prayer (the Lord's Prayer, Matthew 6:9–13 KJV, or one of your breath prayers, 5 breaths by default), a sacred word (tap to choose, + Add for your own, long-press to remove), 5–20 minutes of silent prayer (default 20), and bells.
+- The session: the opening prayer (the Lord's Prayer one phrase at a time; tap to move on sooner), then the sacred word for about 10 seconds, then silence with a softly glowing circle and a faint ring drifting outward, not tied to the breath. Tap during the silence to see the sacred word and time left for a moment. One bell starts the silence; three bells and a vibration end it, then Amen.
+
 **Data**
-- Everything is stored in the phone's browser storage. Settings → *Save backup file* / *Restore from backup file* creates and restores a JSON backup.
+- Everything is stored in the phone's browser storage. Settings → *Save backup file* / *Restore from backup file* creates and restores a JSON backup (verses, breath prayers and sacred words).
 
 ## Files
 

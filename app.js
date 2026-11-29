@@ -1,18 +1,35 @@
 'use strict';
 
 /* =========================================================
-   Perfect Peace — memorize Bible verses, pray breath prayers.
+   Perfect Peace — memorize Bible verses, pray breath prayers,
+   and be led through centering prayer.
    All data lives in this phone's browser storage.
    ========================================================= */
 
 /* ---------- Storage ---------- */
 
 const STORE_KEY = 'perfect-peace';
-const DEFAULT_SETTINGS = { inhale: 4, hold: 4, exhale: 4, length: '3m', vibrate: true, chime: false, lastBackup: null };
+const DEFAULT_SETTINGS = {
+  inhale: 4, hold: 4, exhale: 4, length: '3m', vibrate: true, chime: false, lastBackup: null,
+  // Centering prayer: opening ('lords' or a breath prayer id), breaths, minutes of silence, sacred word, bells.
+  cpOpening: 'lords', cpBreaths: 5, cpMinutes: 20, cpWord: 'God', cpBells: true,
+};
 const ISAIAH = {
   reference: 'Isaiah 26:3',
   text: 'Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee. (KJV)',
 };
+const LORDS_PRAYER = [
+  'Our Father which art in heaven,',
+  'Hallowed be thy name.',
+  'Thy kingdom come.',
+  'Thy will be done in earth, as it is in heaven.',
+  'Give us this day our daily bread.',
+  'And forgive us our debts, as we forgive our debtors.',
+  'And lead us not into temptation, but deliver us from evil:',
+  'For thine is the kingdom, and the power, and the glory, for ever.',
+  'Amen.',
+];
+const SACRED_WORDS = ['God', 'Jesus', 'Abba', 'Love', 'Peace', 'Mercy', 'Trust', 'Yes'];
 
 let db = load();
 
@@ -35,6 +52,7 @@ function normalize(d) {
     version: 1,
     verses: Array.isArray(d.verses) ? d.verses : [],
     prayers: Array.isArray(d.prayers) ? d.prayers : [],
+    words: Array.isArray(d.words) ? d.words : [...SACRED_WORDS],
     settings: { ...DEFAULT_SETTINGS, ...saved },
   };
 }
@@ -113,6 +131,7 @@ const ui = {
   prayerIndex: 0,
   prayerCategory: '',
   query: { verses: '', prayers: '' },
+  centeringReady: false, // set by Begin, so a reload doesn't start a session by itself
 };
 
 let cleanups = [];
@@ -138,6 +157,10 @@ function route() {
   app.scrollTop = 0;
 
   if (section === 'settings') return renderSettings();
+  if (section === 'centering') {
+    if (action === 'pray') return startCentering();
+    return renderCentering();
+  }
   if (section === 'prayers') {
     if (action === 'list') return renderList('prayers');
     if (action === 'new') return renderPrayerForm(null);
@@ -549,22 +572,40 @@ const LENGTHS = [
   { id: '20b', label: '20 breaths', breaths: 20 },
 ];
 
-// [min, max] seconds for each part of the breath. A hold of 0 skips it.
-const PACE_LIMITS = { inhale: [2, 10], hold: [0, 10], exhale: [2, 12] };
+// [min, max] for each stepper setting. A hold of 0 skips it.
+const LIMITS = { inhale: [2, 10], hold: [0, 10], exhale: [2, 12], cpBreaths: [1, 10], cpMinutes: [5, 20] };
 
 const secs = n => (n ? `${n} sec` : 'Off');
+const SHOW = { cpBreaths: n => `${n} breath${n === 1 ? '' : 's'}`, cpMinutes: n => `${n} min` };
+const showSetting = key => (SHOW[key] || secs)(db.settings[key]);
+
+function stepper(key, label) {
+  return `
+    <div class="setting"><span>${label}</span>
+      <div class="stepper">
+        <button type="button" data-key="${key}" data-d="-1" aria-label="Less">−</button>
+        <output id="${key}-val">${showSetting(key)}</output>
+        <button type="button" data-key="${key}" data-d="1" aria-label="More">+</button>
+      </div>
+    </div>`;
+}
+
+function wireSteppers() {
+  const s = db.settings;
+  app.querySelectorAll('[data-key]').forEach(b => {
+    b.onclick = () => {
+      const key = b.dataset.key;
+      const [min, max] = LIMITS[key];
+      s[key] = Math.max(min, Math.min(max, s[key] + Number(b.dataset.d)));
+      $(`#${key}-val`).textContent = showSetting(key);
+      save();
+    };
+  });
+}
 
 // Pace, length and cue settings, shown on both the Pray screen and the Settings page.
 function breathSettingsHtml() {
   const s = db.settings;
-  const stepper = (key, label) => `
-    <div class="setting"><span>${label}</span>
-      <div class="stepper">
-        <button type="button" data-key="${key}" data-d="-1" aria-label="Less">−</button>
-        <output id="${key}-val">${secs(s[key])}</output>
-        <button type="button" data-key="${key}" data-d="1" aria-label="More">+</button>
-      </div>
-    </div>`;
   return `
     <div class="settings">
       ${stepper('inhale', 'Breathe in')}
@@ -580,15 +621,7 @@ function breathSettingsHtml() {
 
 function wireBreathSettings() {
   const s = db.settings;
-  app.querySelectorAll('[data-key]').forEach(b => {
-    b.onclick = () => {
-      const key = b.dataset.key;
-      const [min, max] = PACE_LIMITS[key];
-      s[key] = Math.max(min, Math.min(max, s[key] + Number(b.dataset.d)));
-      $(`#${key}-val`).textContent = secs(s[key]);
-      save();
-    };
-  });
+  wireSteppers();
   $('#length').onchange = e => { s.length = e.target.value; save(); };
   $('#vibrate').onchange = e => { s.vibrate = e.target.checked; save(); };
   $('#chime').onchange = e => { s.chime = e.target.checked; save(); };
@@ -613,63 +646,91 @@ function renderPray(id) {
   $('#begin').onclick = () => startSession(p);
 }
 
-function startSession(p) {
-  const s = db.settings;
-  const len = LENGTHS.find(l => l.id === s.length) || LENGTHS[1];
+/* ---------- Sessions: screen, sound and timers ---------- */
 
-  app.innerHTML = `
-    <section class="session">
-      ${iconBtn('close', 'Stop', 'stop').replace('icon-btn', 'icon-btn session-close')}
-      <p class="remaining" id="remaining"></p>
-      <div class="breath-stage"><div class="circle" id="circle"></div></div>
-      <p class="phase" id="phase">Get comfortable…</p>
-      <p class="breath-words" id="words"></p>
-    </section>`;
+// Keeps the screen on, makes the sounds, and tracks timers so that leaving
+// the screen (Stop, Back, or a new route) stops everything at once.
+function sessionKit(withSound) {
+  let wakeLock = null, audio = null, stopped = false;
+  const timers = new Set(), intervals = new Set();
 
-  const circle = $('#circle'), phase = $('#phase'), words = $('#words'), remaining = $('#remaining');
-  let timer = null, ticker = null, wakeLock = null, audio = null, stopped = false;
-  let startedAt = 0, breaths = 0;
-
-  // Keep the screen on while praying.
   async function lockScreen() {
     try {
-      if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      if ('wakeLock' in navigator) {
+        const lock = await navigator.wakeLock.request('screen');
+        if (stopped) lock.release().catch(() => {});
+        else wakeLock = lock;
+      }
     } catch (e) { /* not supported or denied */ }
   }
   const onVisible = () => { if (document.visibilityState === 'visible' && !stopped) lockScreen(); };
   document.addEventListener('visibilitychange', onVisible);
   lockScreen();
 
-  if (s.chime) {
+  if (withSound) {
     try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
   }
 
-  function chime(freq) {
+  function tone(freq, volume, length) {
     if (!audio) return;
     const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
     osc.type = 'sine';
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.12, t + 0.05);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
-    osc.stop(t + 1.7);
+    osc.stop(t + length + 0.1);
   }
 
+  const kit = {
+    later(fn, ms) {
+      const t = setTimeout(() => { timers.delete(t); fn(); }, ms);
+      timers.add(t);
+      return t;
+    },
+    every(fn, ms) {
+      intervals.add(setInterval(fn, ms));
+    },
+    cancel(t) {
+      clearTimeout(t);
+      timers.delete(t);
+    },
+    chime: freq => tone(freq, 0.12, 1.6),
+    // A soft bell: a low tone with two fainter overtones, fading slowly.
+    bell() {
+      tone(220, 0.14, 5);
+      tone(594, 0.05, 3.5);
+      tone(1122, 0.025, 2.5);
+    },
+    buzz(pattern) {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    },
+    stop() {
+      stopped = true;
+      timers.forEach(clearTimeout);
+      intervals.forEach(clearInterval);
+      timers.clear();
+      intervals.clear();
+      document.removeEventListener('visibilitychange', onVisible);
+      if (wakeLock) wakeLock.release().catch(() => {});
+      if (audio) audio.close().catch(() => {});
+      wakeLock = audio = null;
+    },
+  };
+  onLeave(kit.stop);
+  return kit;
+}
+
+// Breathes in → hold → out on the session screen until done(breaths so far) is true.
+function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
+  const s = db.settings;
+  const circle = $('#circle'), phase = $('#phase'), words = $('#words');
   // One pulse for inhale, a short tap for hold, two for exhale, so you can pray with eyes closed.
-  const buzz = pattern => { if (s.vibrate && navigator.vibrate) navigator.vibrate(pattern); };
-
-  function showRemaining() {
-    if (len.breaths) {
-      remaining.textContent = `Breath ${Math.min(breaths + 1, len.breaths)} of ${len.breaths}`;
-    } else {
-      const left = Math.max(0, Math.ceil(len.secs - (Date.now() - startedAt) / 1000));
-      remaining.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    }
-  }
-
-  const isDone = () => (len.breaths ? breaths >= len.breaths : (Date.now() - startedAt) / 1000 >= len.secs);
+  const buzz = pattern => { if (s.vibrate) kit.buzz(pattern); };
+  const chime = freq => { if (s.chime) kit.chime(freq); };
+  let breaths = 0;
 
   function inhale() {
     phase.textContent = 'Breathe in';
@@ -678,8 +739,8 @@ function startSession(p) {
     circle.classList.add('full');
     buzz(80);
     chime(392);
-    showRemaining();
-    timer = setTimeout(s.hold ? hold : exhale, s.inhale * 1000);
+    onBreath(breaths);
+    kit.later(s.hold ? hold : exhale, s.inhale * 1000);
   }
 
   // The circle stays full and the inhale words stay on screen while holding.
@@ -687,7 +748,7 @@ function startSession(p) {
     phase.textContent = 'Hold';
     buzz(30);
     chime(349);
-    timer = setTimeout(exhale, s.hold * 1000);
+    kit.later(exhale, s.hold * 1000);
   }
 
   function exhale() {
@@ -697,27 +758,47 @@ function startSession(p) {
     circle.classList.remove('full');
     buzz([60, 120, 60]);
     chime(294);
-    timer = setTimeout(() => {
+    kit.later(() => {
       breaths++;
-      if (isDone()) finish();
+      if (done(breaths)) onFinish();
       else inhale();
     }, s.exhale * 1000);
   }
 
-  function stop() {
-    stopped = true;
-    clearTimeout(timer);
-    clearInterval(ticker);
-    document.removeEventListener('visibilitychange', onVisible);
-    if (wakeLock) wakeLock.release().catch(() => {});
-    if (audio) audio.close().catch(() => {});
-    wakeLock = audio = null;
+  inhale();
+}
+
+const sessionHtml = (extra = '') => `
+  ${iconBtn('close', 'Stop', 'stop').replace('icon-btn', 'icon-btn session-close')}
+  <p class="remaining" id="remaining"></p>
+  <div class="breath-stage"><span class="ring"></span><div class="circle" id="circle"></div></div>
+  <p class="phase" id="phase"></p>
+  <p class="breath-words" id="words"></p>
+  ${extra}`;
+
+function startSession(p) {
+  const s = db.settings;
+  const len = LENGTHS.find(l => l.id === s.length) || LENGTHS[1];
+
+  app.innerHTML = `<section class="session">${sessionHtml()}</section>`;
+  $('#phase').textContent = 'Get comfortable…';
+
+  const remaining = $('#remaining');
+  const kit = sessionKit(s.chime);
+  let startedAt = 0, breaths = 0;
+
+  function showRemaining() {
+    if (len.breaths) {
+      remaining.textContent = `Breath ${Math.min(breaths + 1, len.breaths)} of ${len.breaths}`;
+    } else {
+      const left = Math.max(0, Math.ceil(len.secs - (Date.now() - startedAt) / 1000));
+      remaining.textContent = clock(left);
+    }
   }
-  onLeave(stop);
 
   function finish() {
-    stop();
-    buzz(200);
+    kit.stop();
+    if (s.vibrate) kit.buzz(200);
     app.innerHTML = `
       <section class="amen">
         <p class="amen-word">Amen.</p>
@@ -732,12 +813,221 @@ function startSession(p) {
     $('#done').onclick = () => goBack('#/prayers');
   }
 
-  $('#stop').onclick = () => { stop(); goBack('#/prayers'); };
+  $('#stop').onclick = () => { kit.stop(); goBack('#/prayers'); };
 
-  timer = setTimeout(() => {
+  kit.later(() => {
     startedAt = Date.now();
-    ticker = setInterval(showRemaining, 1000);
-    inhale();
+    kit.every(showRemaining, 1000);
+    breathe(kit, p, {
+      done: n => (len.breaths ? n >= len.breaths : (Date.now() - startedAt) / 1000 >= len.secs),
+      onBreath: n => { breaths = n; showRemaining(); },
+      onFinish: finish,
+    });
+  }, 2500);
+}
+
+const clock = secsLeft => `${Math.floor(secsLeft / 60)}:${String(secsLeft % 60).padStart(2, '0')}`;
+
+/* ---------- Centering prayer ---------- */
+
+function renderCentering() {
+  const s = db.settings;
+  if (s.cpOpening !== 'lords' && !db.prayers.some(p => p.id === s.cpOpening)) s.cpOpening = 'lords';
+  if (!db.words.includes(s.cpWord)) s.cpWord = db.words[0] || '';
+  const breath = s.cpOpening !== 'lords';
+  const pace = [`${s.inhale}s in`, s.hold ? `${s.hold}s hold` : '', `${s.exhale}s out`].filter(Boolean).join(' · ');
+  const prayers = [...db.prayers].sort(byNewest);
+
+  app.innerHTML = topbar('Centering Prayer', '', iconLink('gear', 'Settings and backup', '#/settings')) + `
+    <section class="pray-setup">
+      <div class="settings">
+        <label class="setting"><span>Opening prayer</span>
+          <select id="opening">
+            <option value="lords">The Lord’s Prayer</option>
+            ${prayers.length ? `<optgroup label="Breath prayers">${prayers.map(p =>
+              `<option value="${p.id}" ${p.id === s.cpOpening ? 'selected' : ''}>${esc(p.inhale)} / ${esc(p.exhale)}</option>`).join('')}</optgroup>` : ''}
+          </select>
+        </label>
+        ${breath ? stepper('cpBreaths', 'Breaths') : ''}
+      </div>
+      ${breath ? `<p class="muted note">At your breath prayer pace: ${pace}.</p>` : ''}
+      <div class="settings word-box">
+        <h2>Sacred word</h2>
+        <p class="muted">The symbol of your intention to consent to God’s presence and action within.</p>
+        <div class="chips wrap">
+          ${db.words.map(w => `<button type="button" class="chip${w === s.cpWord ? ' on' : ''}" data-word="${esc(w)}">${esc(w)}</button>`).join('')}
+          <button type="button" class="chip add" id="add-word">+ Add</button>
+        </div>
+        <p class="muted">Long-press a word to remove it.</p>
+      </div>
+      <div class="settings">
+        ${stepper('cpMinutes', 'Silent prayer')}
+        <label class="setting"><span>Bells</span><input type="checkbox" class="switch" id="bells" ${s.cpBells ? 'checked' : ''}></label>
+      </div>
+      <button class="btn primary block" id="begin" ${s.cpWord ? '' : 'disabled'}>Begin</button>
+    </section>`;
+
+  wireSteppers();
+  $('#opening').onchange = e => { s.cpOpening = e.target.value; save(); renderCentering(); };
+  $('#bells').onchange = e => { s.cpBells = e.target.checked; save(); };
+
+  app.querySelectorAll('[data-word]').forEach(b => {
+    const w = b.dataset.word;
+    let timer = null, pressed = false;
+    // Long-press removes. Android reports it as a context menu; the timer covers other devices.
+    const longPress = () => {
+      clearTimeout(timer);
+      if (pressed) return;
+      pressed = true;
+      if (!confirm(`Remove “${w}” from your sacred words?`)) return;
+      db.words = db.words.filter(x => x !== w);
+      save();
+      renderCentering();
+    };
+    b.onpointerdown = () => { pressed = false; timer = setTimeout(longPress, 600); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(timer);
+    b.oncontextmenu = e => { e.preventDefault(); longPress(); };
+    b.onclick = () => {
+      if (pressed) return;
+      s.cpWord = w;
+      save();
+      renderCentering();
+    };
+  });
+
+  $('#add-word').onclick = () => {
+    const w = (prompt('Add a sacred word') || '').trim().slice(0, 40);
+    if (!w) return;
+    const existing = db.words.find(x => x.toLowerCase() === w.toLowerCase());
+    if (!existing) db.words.push(w);
+    s.cpWord = existing || w;
+    save();
+    renderCentering();
+  };
+
+  $('#begin').onclick = () => {
+    ui.centeringReady = true;
+    location.hash = '#/centering/pray';
+  };
+}
+
+// Opening prayer → sacred word → silence with a glowing circle → bells → Amen.
+function startCentering() {
+  if (!ui.centeringReady) return location.replace('#/centering');
+  ui.centeringReady = false;
+
+  const s = db.settings;
+  const opening = db.prayers.find(p => p.id === s.cpOpening); // none means the Lord's Prayer
+  const word = s.cpWord;
+  const FADE = 900; // matches the .cp-text fade in styles.css
+
+  app.innerHTML = `
+    <section class="session cp quiet" id="session">
+      ${sessionHtml('<div class="cp-overlay"><p class="label cp-label" id="cp-label">Get comfortable…</p><p class="cp-text" id="cp-text"></p></div>')}
+    </section>`;
+
+  const session = $('#session'), label = $('#cp-label'), text = $('#cp-text');
+  const circle = $('#circle'), phase = $('#phase'), words = $('#words'), remaining = $('#remaining');
+  const kit = sessionKit(s.cpBells || (opening && s.chime));
+  const mode = m => { session.className = `session cp ${m}`; };
+  let onTap = null;
+
+  session.onclick = e => { if (onTap && !e.target.closest('#stop')) onTap(); };
+  $('#stop').onclick = () => { kit.stop(); goBack('#/centering'); };
+
+  // Each phrase stays about 5 seconds, longer ones a little more. A tap moves on sooner.
+  function lordsPrayer(i) {
+    if (i >= LORDS_PRAYER.length) {
+      onTap = null;
+      return sacredWord();
+    }
+    const line = LORDS_PRAYER[i];
+    text.textContent = line;
+    text.classList.remove('hidden');
+    const next = () => {
+      kit.cancel(t);
+      onTap = null;
+      text.classList.add('hidden');
+      kit.later(() => lordsPrayer(i + 1), FADE);
+    };
+    const t = kit.later(next, Math.max(5000, 2500 + line.split(' ').length * 450));
+    onTap = next;
+  }
+
+  function breathOpening() {
+    mode('breathing');
+    breathe(kit, opening, {
+      done: n => n >= s.cpBreaths,
+      onBreath: n => { remaining.textContent = `Breath ${n + 1} of ${s.cpBreaths}`; },
+      onFinish: () => {
+        mode('quiet');
+        kit.later(sacredWord, 1500);
+      },
+    });
+  }
+
+  function sacredWord() {
+    phase.textContent = words.textContent = label.textContent = '';
+    text.textContent = word;
+    text.classList.add('word');
+    text.classList.remove('hidden');
+    kit.later(silence, FADE + 10000);
+  }
+
+  // The word fades as the circle fades in. Tapping shows the word and time left for a moment.
+  function silence() {
+    text.classList.add('hidden');
+    words.classList.add('hidden');
+    words.textContent = word;
+    circle.classList.remove('full');
+    circle.style.transitionDuration = '4s';
+    circle.classList.add('glow');
+    mode('silence');
+    if (s.cpBells) kit.bell();
+
+    const endAt = Date.now() + s.cpMinutes * 60000;
+    let hideTimer = null;
+    onTap = () => {
+      remaining.textContent = `${clock(Math.max(0, Math.ceil((endAt - Date.now()) / 1000)))} left`;
+      remaining.classList.add('shown');
+      words.classList.remove('hidden');
+      kit.cancel(hideTimer);
+      hideTimer = kit.later(() => {
+        remaining.classList.remove('shown');
+        words.classList.add('hidden');
+      }, 4000);
+    };
+    kit.later(end, s.cpMinutes * 60000);
+  }
+
+  function end() {
+    onTap = null;
+    remaining.classList.remove('shown');
+    words.classList.add('hidden');
+    mode('ending');
+    kit.buzz(200);
+    if (s.cpBells) [0, 2500, 5000].forEach(ms => kit.later(() => kit.bell(), ms));
+    kit.later(amen, s.cpBells ? 9000 : 5000);
+  }
+
+  function amen() {
+    kit.stop();
+    app.innerHTML = `
+      <section class="amen">
+        <p class="amen-word">Amen.</p>
+        <div class="row"><button class="btn primary" id="done">Done</button></div>
+      </section>`;
+    $('#done').onclick = () => goBack('#/centering');
+  }
+
+  kit.later(() => {
+    if (opening) {
+      label.textContent = '';
+      breathOpening();
+    } else {
+      label.textContent = 'The Lord’s Prayer';
+      lordsPrayer(0);
+    }
   }, 2500);
 }
 
@@ -828,6 +1118,7 @@ async function exportBackup() {
     exportedAt: new Date().toISOString(),
     verses: db.verses,
     prayers: db.prayers,
+    words: db.words,
   }, null, 2);
   const name = `perfect-peace-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([json], name, { type: 'application/json' });
@@ -891,6 +1182,11 @@ async function importBackup(file) {
   };
   db.verses = merge(db.verses, verses);
   db.prayers = merge(db.prayers, prayers);
+  // Sacred words: add any from the backup that aren't here yet.
+  if (Array.isArray(data.words)) {
+    data.words.filter(w => str(w).trim() && !db.words.some(x => x.toLowerCase() === w.trim().toLowerCase()))
+      .forEach(w => db.words.push(w.trim()));
+  }
   ui.verseOrder = null;
   save();
   renderSettings();
