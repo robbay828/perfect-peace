@@ -721,7 +721,8 @@ function sessionKit(withSound) {
   return kit;
 }
 
-// Breathes in → hold → out on the session screen until done(breaths so far) is true.
+// Breathes in → hold → out → hold on the session screen until done(breaths so far) is true.
+// The last breath ends on the exhale, with no hold before the session finishes.
 function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
   const s = db.settings;
   const circle = $('#circle'), phase = $('#phase'), words = $('#words');
@@ -738,15 +739,15 @@ function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
     buzz(80);
     chime(392);
     onBreath(breaths);
-    kit.later(s.hold ? hold : exhale, s.inhale * 1000);
+    kit.later(s.hold ? () => hold(exhale) : exhale, s.inhale * 1000);
   }
 
-  // The circle stays full and the inhale words stay on screen while holding.
-  function hold() {
+  // The circle and the words stay as they are while holding: full after the inhale, small after the exhale.
+  function hold(then) {
     phase.textContent = 'Hold';
     buzz(30);
     chime(349);
-    kit.later(exhale, s.hold * 1000);
+    kit.later(then, s.hold * 1000);
   }
 
   function exhale() {
@@ -759,6 +760,7 @@ function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
     kit.later(() => {
       breaths++;
       if (done(breaths)) onFinish();
+      else if (s.hold) hold(inhale);
       else inhale();
     }, s.exhale * 1000);
   }
@@ -833,7 +835,8 @@ function renderCentering() {
   if (s.cpOpening !== 'lords' && !db.prayers.some(p => p.id === s.cpOpening)) s.cpOpening = 'lords';
   if (!db.words.includes(s.cpWord)) s.cpWord = db.words[0] || '';
   const breath = s.cpOpening !== 'lords';
-  const pace = [`${s.inhale}s in`, s.hold ? `${s.hold}s hold` : '', `${s.exhale}s out`].filter(Boolean).join(' · ');
+  const hold = s.hold ? `${s.hold}s hold` : '';
+  const pace = [`${s.inhale}s in`, hold, `${s.exhale}s out`, hold].filter(Boolean).join(' · ');
   const prayers = [...db.prayers].sort(byNewest);
 
   app.innerHTML = topbar('Centering Prayer', '', iconLink('gear', 'Settings and backup', '#/settings')) + `

@@ -485,7 +485,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   transition-property: transform, background-color;
   transition-timing-function: ease-in-out;
 }
-/* Inhale: grows and lightens. Hold: stays. Exhale: shrinks and returns to the starting color. */
+/* Inhale: grows and lightens. Hold: stays. Exhale: shrinks and returns to the starting color. Hold: stays. */
 .circle.full { transform: scale(1); background-color: var(--breath-light); }
 
 .phase {
