@@ -21,7 +21,7 @@ It's an installable web app (PWA): plain HTML, CSS and JavaScript, with no build
 
 **Centering prayer**
 - Setup: an opening prayer (none, the Lord's Prayer, or one of your breath prayers, 5 breaths by default; with none, the session starts with the sacred word), a sacred word (tap to choose, + Add for your own, long-press to remove), 5–20 minutes of silent prayer (default 20), and bells.
-- The session: the opening prayer (the Lord's Prayer one phrase at a time; tap to move on sooner), then the sacred word for about 10 seconds, then silence with a softly glowing circle and a faint ring drifting outward, not tied to the breath. Tap during the silence to see the sacred word and time left for a moment. One bell starts the silence; three bells and a vibration end it, then Amen.
+- The session: the opening prayer (the Lord's Prayer one phrase at a time; tap to move on sooner), then the sacred word for about 10 seconds (tap to begin the silence sooner), then silence with a softly glowing circle and a faint ring drifting outward, not tied to the breath. Tap during the silence to see the sacred word and time left for a moment. One bell starts the silence; three bells and a vibration end it, then Amen.
 
 **Data**
 - Everything is stored in the phone's browser storage. Settings → *Save backup file* / *Restore from backup file* creates and restores a JSON backup (verses, breath prayers and sacred words).

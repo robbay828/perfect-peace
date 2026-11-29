@@ -975,7 +975,9 @@ function startCentering() {
     text.classList.add('word');
     label.classList.remove('hidden');
     text.classList.remove('hidden');
-    kit.later(silence, FADE + 10000);
+    // The word stays about 10 seconds. A tap moves on to the silence sooner.
+    const t = kit.later(silence, FADE + 10000);
+    onTap = () => { kit.cancel(t); silence(); };
   }
 
   // The word fades as the circle fades in. Tapping shows the word and time left for a moment.
