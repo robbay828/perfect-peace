@@ -126,8 +126,8 @@ const ui = {
   navCount: 0,
   verseOrder: null, // array of ids while shuffled
   verseIndex: 0,
-  prayerIndex: 0,
   prayerCategory: '',
+  prayReady: '', // set by tapping a prayer, so a reload doesn't start a session by itself
   query: { verses: '', prayers: '' },
   centeringReady: false, // set by Begin, so a reload doesn't start a session by itself
 };
@@ -164,7 +164,7 @@ function route() {
     if (action === 'new') return renderPrayerForm(null);
     if (action === 'edit') return renderPrayerForm(id);
     if (action === 'pray') return renderPray(id);
-    return renderPrayerCards();
+    return renderPrayerList();
   }
   if (action === 'list') return renderList('verses');
   if (action === 'new') return renderVerseForm(null);
@@ -443,7 +443,8 @@ function renderMemorize(id) {
 
 /* ---------- Breath prayers ---------- */
 
-function renderPrayerCards() {
+// Saved prayers in a list. Tapping one starts the practice; the pencil edits it.
+function renderPrayerList() {
   const cats = categories();
   if (ui.prayerCategory && !cats.includes(ui.prayerCategory)) ui.prayerCategory = '';
   const prayers = db.prayers.filter(p => !ui.prayerCategory || p.category === ui.prayerCategory).sort(byNewest);
@@ -467,31 +468,33 @@ function renderPrayerCards() {
         `<button class="chip${c === ui.prayerCategory ? ' on' : ''}" data-cat="${esc(c)}">${esc(c || 'All')}</button>`).join('')}</div>`
     : '';
 
-  app.innerHTML = topbar('Breath Prayers', '', right) + chips +
-    carousel(prayers, p => `
-      <article class="card">
-        <div class="card-head">
-          <div class="card-meta">
-            ${p.reference ? `<span class="ref small">${esc(p.reference)}</span>` : ''}
+  app.innerHTML = topbar('Breath Prayers', '', right) + chips + `
+    <ul class="pray-list">${prayers.map(p => `
+      <li>
+        <button type="button" class="pray-item" data-pray="${p.id}">
+          <span class="pray-inhale">${esc(p.inhale)}</span>
+          <span class="pray-exhale">${esc(p.exhale)}</span>
+          ${p.reference || p.category ? `<span class="pray-meta">
+            ${p.reference ? `<span class="muted">${esc(p.reference)}</span>` : ''}
             ${p.category ? `<span class="tag">${esc(p.category)}</span>` : ''}
-          </div>
-          ${iconLink('edit', 'Edit breath prayer', `#/prayers/edit/${p.id}`)}
-        </div>
-        <div class="card-body breath">
-          <p class="label">Inhale</p><p class="breath-line">${esc(p.inhale)}</p>
-          <p class="label">Exhale</p><p class="breath-line">${esc(p.exhale)}</p>
-        </div>
-        <a class="btn primary block" href="#/prayers/pray/${p.id}">Pray</a>
-      </article>`);
+          </span>` : ''}
+        </button>
+        ${iconLink('edit', 'Edit breath prayer', `#/prayers/edit/${p.id}`)}
+      </li>`).join('')}
+    </ul>`;
 
   app.querySelectorAll('[data-cat]').forEach(b => {
     b.onclick = () => {
       ui.prayerCategory = b.dataset.cat;
-      ui.prayerIndex = 0;
-      renderPrayerCards();
+      renderPrayerList();
     };
   });
-  wireCarousel(prayers.length, 'prayerIndex');
+  app.querySelectorAll('[data-pray]').forEach(b => {
+    b.onclick = () => {
+      ui.prayReady = b.dataset.pray;
+      location.hash = `#/prayers/pray/${b.dataset.pray}`;
+    };
+  });
 }
 
 function renderPrayerForm(id) {
@@ -544,10 +547,7 @@ function renderPrayerForm(id) {
 
     const now = Date.now();
     if (p) Object.assign(p, { inhale, exhale, reference, category, updatedAt: now });
-    else {
-      db.prayers.push({ id: uid(), inhale, exhale, reference, category, createdAt: now, updatedAt: now });
-      ui.prayerIndex = 0;
-    }
+    else db.prayers.push({ id: uid(), inhale, exhale, reference, category, createdAt: now, updatedAt: now });
     save();
     goBack('#/prayers');
   };
@@ -601,7 +601,7 @@ function wireSteppers() {
   });
 }
 
-// Pace, length and cue settings, shown on both the Pray screen and the Settings page.
+// Pace, length and cue settings, shown on the Settings page.
 function breathSettingsHtml() {
   const s = db.settings;
   return `
@@ -625,23 +625,13 @@ function wireBreathSettings() {
   $('#chime').onchange = e => { s.chime = e.target.checked; save(); };
 }
 
+// Starts the practice right away, using the pace from Settings.
 function renderPray(id) {
   const p = db.prayers.find(x => x.id === id);
-  if (!p) return location.replace('#/prayers');
-
-  app.innerHTML = topbar('Breath prayer', iconBtn('close', 'Close', 'close')) + `
-    <section class="pray-setup">
-      <div class="preview">
-        <p class="label">Inhale</p><p class="breath-line">${esc(p.inhale)}</p>
-        <p class="label">Exhale</p><p class="breath-line">${esc(p.exhale)}</p>
-      </div>
-      ${breathSettingsHtml()}
-      <button class="btn primary block" id="begin">Begin</button>
-    </section>`;
-
-  $('#close').onclick = () => goBack('#/prayers');
-  wireBreathSettings();
-  $('#begin').onclick = () => startSession(p);
+  const ready = ui.prayReady === id;
+  ui.prayReady = '';
+  if (!p || !ready) return location.replace('#/prayers');
+  startSession(p);
 }
 
 /* ---------- Sessions: screen, sound and timers ---------- */

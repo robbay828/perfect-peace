@@ -337,6 +337,36 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 }
 .list .none { padding: 32px 0; color: var(--muted); text-align: center; }
 
+/* Breath prayers: tap a row to pray, the pencil to edit. */
+.pray-list { list-style: none; margin: 0; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+.pray-list li {
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+.pray-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 4px 14px 16px;
+  border: 0;
+  border-radius: 14px 0 0 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pray-item:active { background: var(--surface-2); }
+.pray-inhale { font-family: var(--serif); font-size: 1.2rem; color: var(--accent); }
+.pray-exhale { font-family: var(--serif); font-size: 1.2rem; }
+.pray-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: .9rem; }
+.pray-list li .icon-btn { flex-shrink: 0; margin-right: 6px; color: var(--muted); }
+
 .form { display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 24px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-size: .95rem; font-weight: 600; }
 .opt { color: var(--muted); font-weight: 400; }
@@ -379,8 +409,6 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 /* ---------- Pray ---------- */
 
 .pray-setup { display: flex; flex-direction: column; gap: 18px; padding: 8px 16px 24px; }
-.preview { padding: 20px; border-radius: var(--radius); background: var(--surface); }
-.preview .breath-line:last-child { margin-bottom: 0; }
 
 .settings { padding: 4px 16px; border-radius: var(--radius); background: var(--surface); }
 .setting {

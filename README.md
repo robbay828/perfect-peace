@@ -15,7 +15,7 @@ It's an installable web app (PWA): plain HTML, CSS and JavaScript, with no build
 
 **Breath prayers**
 - Each prayer has Inhale and Exhale, plus an optional Reference and Category.
-- Swipe through the cards, filter by category, and tap **Pray**.
+- Your saved prayers in a list (newest first, filter by category). Tap a prayer to start praying right away; tap the pencil to edit it. Pace and length are set on the Settings page.
 - Guided breathing: a circle grows on the inhale, stays full during the hold, shrinks on the exhale, and stays small during a second hold. Pace (default 4s in / 4s hold / 4s out / 4s hold; a hold of 0 turns both holds off) and length are adjustable. The phone vibrates (one pulse in, a short tap to hold, two out), an optional chime plays, the screen stays awake, and an Amen screen shows at the end.
 - No history is recorded.
 
