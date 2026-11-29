@@ -722,7 +722,6 @@ function sessionKit(withSound) {
 }
 
 // Breathes in → hold → out → hold on the session screen until done(breaths so far) is true.
-// The last breath ends on the exhale, with no hold before the session finishes.
 function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
   const s = db.settings;
   const circle = $('#circle'), phase = $('#phase'), words = $('#words');
@@ -757,12 +756,12 @@ function breathe(kit, p, { done, onBreath = () => {}, onFinish }) {
     circle.classList.remove('full');
     buzz([60, 120, 60]);
     chime(294);
-    kit.later(() => {
+    const next = () => {
       breaths++;
       if (done(breaths)) onFinish();
-      else if (s.hold) hold(inhale);
       else inhale();
-    }, s.exhale * 1000);
+    };
+    kit.later(s.hold ? () => hold(next) : next, s.exhale * 1000);
   }
 
   inhale();
