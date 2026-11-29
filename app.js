@@ -31,6 +31,7 @@ const LORDS_PRAYER = [
   'but deliver us from evil.',
   'For thine is the kingdom,',
   'and the power, and the glory, forever.',
+  'Amen.',
 ];
 const SACRED_WORDS = ['God', 'Jesus', 'Abba', 'Love', 'Peace', 'Mercy', 'Trust', 'Yes'];
 
@@ -951,6 +952,7 @@ function startCentering() {
       kit.cancel(t);
       onTap = null;
       text.classList.add('hidden');
+      if (i === LORDS_PRAYER.length - 1) label.classList.add('hidden');
       kit.later(() => lordsPrayer(i + 1), FADE);
     };
     const t = kit.later(next, Math.max(5000, 2500 + line.split(' ').length * 450));
@@ -970,9 +972,11 @@ function startCentering() {
   }
 
   function sacredWord() {
-    phase.textContent = words.textContent = label.textContent = '';
+    phase.textContent = words.textContent = '';
+    label.textContent = 'Sacred Word';
     text.textContent = word;
     text.classList.add('word');
+    label.classList.remove('hidden');
     text.classList.remove('hidden');
     kit.later(silence, FADE + 10000);
   }
@@ -980,6 +984,7 @@ function startCentering() {
   // The word fades as the circle fades in. Tapping shows the word and time left for a moment.
   function silence() {
     text.classList.add('hidden');
+    label.classList.add('hidden');
     words.classList.add('hidden');
     words.textContent = word;
     circle.classList.remove('full');

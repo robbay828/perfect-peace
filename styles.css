@@ -538,7 +538,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
   transition: opacity .9s ease;
 }
 .cp-text.word { color: var(--accent); font-size: 2.6rem; }
-.cp-text.hidden { opacity: 0; }
+.cp-text.hidden, .cp-label.hidden { opacity: 0; }
+.cp-label { transition: opacity .9s ease; }
 
 /* Silence: a slow glow and a faint ring drifting outward, not tied to the breath. */
 .circle.glow {
